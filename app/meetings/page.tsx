@@ -6,6 +6,7 @@ import AppShell from "@/app/components/AppShell"
 import { authOptions } from "@/lib/auth"
 import { prisma } from "@/lib/prisma"
 import { getCalendarClient, listEvents } from "@/lib/google"
+import { filterImportantMeetingEvents } from "@/lib/important-meeting-events"
 import { salesCrmEnabled } from "@/lib/tenant-capabilities"
 import MeetingCard from "@/app/meetings/MeetingCard"
 import type { CalendarEvent } from "@/lib/google"
@@ -57,10 +58,12 @@ export default async function MeetingsPage() {
 
   try {
     const calendar = await getCalendarClient(tenantId, credential.email)
-    ;[upcoming, recent] = await Promise.all([
-      listEvents(calendar, { timeMin: now, maxResults: 10 }),
-      listEvents(calendar, { timeMin: yesterday, timeMax: now, maxResults: 10 }),
+    const [upcomingEvents, recentEvents] = await Promise.all([
+      listEvents(calendar, { timeMin: now, maxResults: 50 }),
+      listEvents(calendar, { timeMin: yesterday, timeMax: now, maxResults: 50 }),
     ])
+    upcoming = filterImportantMeetingEvents(upcomingEvents, credential.email)
+    recent = filterImportantMeetingEvents(recentEvents, credential.email)
   } catch {
     fetchError = true
   }
@@ -75,7 +78,7 @@ export default async function MeetingsPage() {
           </Link>
           <h1 className="mt-2 font-serif text-2xl font-normal text-slate-900">Meeting Prep</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Prep briefs from your email history · Post-meeting follow-up drafts
+            Important meetings with other attendees · Prep briefs and follow-up drafts
           </p>
         </div>
       </header>
@@ -93,7 +96,7 @@ export default async function MeetingsPage() {
 
         {!fetchError && upcoming.length === 0 && recent.length === 0 && (
           <div className="rounded-xl border border-slate-200 bg-white px-6 py-10 text-center shadow-sm">
-            <p className="text-slate-600">No meetings in the next 7 days or past 24 hours.</p>
+            <p className="text-slate-600">No important meetings in the next 7 days or past 24 hours.</p>
           </div>
         )}
 
