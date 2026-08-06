@@ -270,6 +270,44 @@ The rekey route covers Gmail, Google Calendar, Google Drive, Outlook access/refr
 
 Set `NEXTAUTH_URL` to the same public app URL users visit in production.
 
+### Railway pause record (2026-08-06)
+
+FlowDesk is intentionally offline. On 2026-08-06:
+
+- The active `flowdeskinbox` and `Postgres` deployments in Railway project `joyful-elegance`, environment `production`, were removed. Railway showed `0/2 services online` after the removal.
+- The Railway Hobby subscription was cancelled. It remains active through 2026-09-02, but Railway started stopping all resources immediately.
+- Railway showed `$1.20` of current usage, covered by the included `$5.00` credit, a `$0.00` final amount due, and “No further charges.”
+- The application code remains in GitHub. The Railway project, service configuration, variables, Postgres volume, and removed deployment images are not permanent archives and may be deleted under Railway's retention policies.
+- No database export was created as part of this pause. If the Railway Postgres volume is gone when work resumes, the old production data and stored OAuth credentials must be treated as unavailable.
+
+This cancellation only covers Railway. Check the domain registrar and any separately billed providers before assuming every project-related charge has stopped.
+
+### Resume FlowDesk on Railway
+
+Use the existing Railway project if it still exists. Do not create a second production project until the retained services and volume have been checked.
+
+1. In **Workspace → Billing**, renew the subscription if the cancellation has not completed. If it has completed, select an appropriate Railway plan.
+2. Open project `joyful-elegance`, environment `production`, and inspect both services before deploying anything.
+3. Recover or replace Postgres:
+   - **Retained volume available:** redeploy the existing `Postgres` service and confirm its existing volume is attached. Do not create or seed a second database. Preserve the original `ENCRYPTION_SECRET`; without it, OAuth tokens and other encrypted credentials restored from this database cannot be decrypted and connected accounts must be reconnected.
+   - **Volume missing or database unrecoverable:** add a new Railway Postgres service, confirm the app's `DATABASE_URL` references it, deploy it, and run `npm run db:deploy`. Run `npm run db:seed` only for a genuinely fresh database that needs the initial tenant/user.
+4. In the `flowdeskinbox` service, redeploy the current default branch from `Saksham106/flowdesk-inbox`. The Railway start command runs `prisma migrate deploy` before `next start`; verify that migrations finish before the web service becomes healthy.
+5. Review every production variable against the environment-variable table above. Never replace a retained database's `ENCRYPTION_SECRET` with a newly generated value. Restore `NEXTAUTH_SECRET`, Google/Microsoft OAuth credentials, OpenRouter credentials and models, `CRON_SECRET`, `GMAIL_PUSH_TOPIC`, and `GMAIL_PUSH_SECRET` as applicable.
+6. Restore the public origin:
+   - Set `NEXTAUTH_URL` to the production HTTPS origin, normally `https://flowdeskinbox.com`.
+   - Reattach the custom domain in Railway and confirm its DNS and TLS status.
+   - Confirm Google OAuth redirect URIs include `{NEXTAUTH_URL}/api/connectors/gmail/callback` and, if Calendar is enabled, `{NEXTAUTH_URL}/api/connectors/google-calendar/callback`.
+   - Confirm the Gmail Pub/Sub push subscription targets `{NEXTAUTH_URL}/api/connectors/gmail/push?secret=<GMAIL_PUSH_SECRET>`.
+   - Confirm Microsoft Entra includes `{NEXTAUTH_URL}/api/connectors/outlook/callback`. Outlook change-notification subscriptions target `{NEXTAUTH_URL}/api/connectors/outlook/webhook` and will need renewal after a long pause.
+7. Verify the resumed system before reconnecting real users:
+   - Railway reports both services online and the app logs show successful Prisma migrations plus `[scheduler] starting 13 background jobs`.
+   - `GET /api/admin/scheduler-status` with `Authorization: Bearer <CRON_SECRET>` reports the scheduler started and the `agent-jobs` and `email-writeback` startup jobs have run.
+   - Sign in, open **Settings → Connect**, and inspect Gmail and Outlook operator health. Reconnect accounts whose refresh tokens, Gmail watches, or Outlook subscriptions no longer work.
+   - Run a manual mailbox sync, receive a test message, confirm FlowDesk classification/label projection, generate a draft, and verify a mailbox writeback.
+   - Recheck **Workspace → Billing** after a day of normal operation and set an appropriate usage limit or alert before leaving the deployment running.
+
+If the old database is unavailable, resume as a fresh installation and require every user to sign up and reconnect their providers. Do not attempt to reconstruct encrypted credentials without the original database and `ENCRYPTION_SECRET`.
+
 ---
 
 ## Scripts
